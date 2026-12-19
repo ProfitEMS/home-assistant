@@ -14,7 +14,30 @@ INSTALLATION = {
     "wersja": 1,
     "numerBramki": "PE-26-TEST",
     "polaczenie": {"stan": "online", "ostatniOdczyt": "2026-11-02T12:05:54.400Z", "pracaWyspowa": False},
-    "teraz": {"socPct": 74, "pvW": 582, "domW": 333, "siecW": -11, "bateriaW": -126},
+    "teraz": {"socPct": 74, "pvW": 582, "domW": 333, "siecW": -11, "bateriaW": -126, "wyjscieAwaryjneW": 180},
+    "diagnostyka": {
+        "siec": {
+            "napiecieL1V": 233.4,
+            "napiecieL2V": 234.1,
+            "napiecieL3V": 232.8,
+            "czestotliwoscHz": 50.01,
+            "brakFazy": False,
+        },
+        "magazyn": {
+            "napiecieV": 53.2,
+            "pradA": 10.0,
+            "temperaturaC": 23.5,
+            "kondycjaPct": 98,
+            "cykle": 312,
+        },
+        "falownik": {"temperaturaC": 41.0},
+        "pv": {
+            "stringi": [
+                {"nr": 1, "napiecieV": 392.4, "pradA": 1.0, "mocW": 392},
+                {"nr": 2, "napiecieV": 380.0, "pradA": 0.5, "mocW": 190},
+            ]
+        },
+    },
     "system": {"sterowanieAktywne": True, "tryb": "samokonsumpcja", "trybOd": "2026-11-02T03:00:51.050Z"},
     "energiaDzis": {"pvKwh": 14.2, "domKwh": 6.8, "poborKwh": 0.9, "oddawanieKwh": 7.6, "ladowanieKwh": 5.1, "rozladowanieKwh": 2.4},
     "wartoscDzis": {"razemZl": 6.42, "zPaneliZl": 4.1, "zSystemuZl": 2.32, "sprzedazZl": 1.85, "pokrycieDanychPct": 97, "przeliczono": "2026-11-02T12:20:04.000Z"},

@@ -27,6 +27,7 @@
     "sensor": {
       "pv_power": { "name": "PV production" },
       "home_power": { "name": "Home consumption" },
+      "backup_power": { "name": "Backup output power" },
       "grid_power": { "name": "Grid power" },
       "battery_power": { "name": "Battery power" },
       "pv_surplus": { "name": "PV surplus" },
@@ -61,14 +62,37 @@
       "grid_export_today": { "name": "Grid export today" },
       "battery_charge_today": { "name": "Battery charge today" },
       "battery_discharge_today": { "name": "Battery discharge today" },
-      "value_today": { "name": "Energy value today" }
+      "value_today": { "name": "Energy value today" },
+      "grid_voltage_l1": { "name": "Grid voltage L1" },
+      "grid_voltage_l2": { "name": "Grid voltage L2" },
+      "grid_voltage_l3": { "name": "Grid voltage L3" },
+      "grid_frequency": { "name": "Grid frequency" },
+      "battery_voltage": { "name": "Battery voltage" },
+      "battery_current": { "name": "Battery current" },
+      "battery_temperature": { "name": "Battery temperature" },
+      "battery_health": { "name": "Battery health" },
+      "battery_cycles": { "name": "Battery cycles" },
+      "inverter_temperature": { "name": "Inverter temperature" },
+      "pv1_voltage": { "name": "PV string 1 voltage" },
+      "pv1_current": { "name": "PV string 1 current" },
+      "pv1_power": { "name": "PV string 1 power" },
+      "pv2_voltage": { "name": "PV string 2 voltage" },
+      "pv2_current": { "name": "PV string 2 current" },
+      "pv2_power": { "name": "PV string 2 power" },
+      "pv3_voltage": { "name": "PV string 3 voltage" },
+      "pv3_current": { "name": "PV string 3 current" },
+      "pv3_power": { "name": "PV string 3 power" },
+      "pv4_voltage": { "name": "PV string 4 voltage" },
+      "pv4_current": { "name": "PV string 4 current" },
+      "pv4_power": { "name": "PV string 4 power" }
     },
     "binary_sensor": {
       "pv_surplus_active": { "name": "PV surplus available" },
       "battery_full": { "name": "Battery full" },
       "cheapest_hour_now": { "name": "Cheapest hour now" },
       "control_active": { "name": "Control active" },
-      "island_mode": { "name": "Island mode" }
+      "island_mode": { "name": "Island mode" },
+      "grid_phase_loss": { "name": "Grid phase loss" }
     }
   }
 }

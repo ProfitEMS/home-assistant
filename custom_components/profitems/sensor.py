@@ -11,7 +11,16 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfEnergy, UnitOfPower
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfElectricCurrent,
+    UnitOfElectricPotential,
+    UnitOfEnergy,
+    UnitOfFrequency,
+    UnitOfPower,
+    UnitOfTemperature,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -36,14 +45,104 @@ class ProfitEmsSensorDescription(SensorEntityDescription):
     resets_daily: bool = False
 
 
-def _power(key: str, field: str, section: str = "teraz") -> ProfitEmsSensorDescription:
+def _power(
+    key: str,
+    field: str,
+    section: str = "teraz",
+    *,
+    precision: int | None = None,
+) -> ProfitEmsSensorDescription:
     return ProfitEmsSensorDescription(
         key=key,
         translation_key=key,
         device_class=SensorDeviceClass.POWER,
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfPower.WATT,
-        value_fn=lambda data: data[section].get(field),
+        suggested_display_precision=precision,
+        value_fn=lambda data: (data.get(section) or {}).get(field),
+    )
+
+
+def _diag_section(data: Data, section: str) -> Data:
+    diag = data.get("diagnostyka")
+    value = diag.get(section) if isinstance(diag, dict) else None
+    return value if isinstance(value, dict) else {}
+
+
+def _diag_sensor(
+    key: str,
+    section: str,
+    field: str,
+    *,
+    device_class: SensorDeviceClass | None = None,
+    state_class: SensorStateClass = SensorStateClass.MEASUREMENT,
+    unit: str | None = None,
+    precision: int = 1,
+) -> ProfitEmsSensorDescription:
+    return ProfitEmsSensorDescription(
+        key=key,
+        translation_key=key,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        device_class=device_class,
+        state_class=state_class,
+        native_unit_of_measurement=unit,
+        suggested_display_precision=precision,
+        value_fn=lambda data: _diag_section(data, section).get(field),
+    )
+
+
+def _pv_string(data: Data, nr: int) -> Data | None:
+    # The API omits strings below 1 V, so entry numbers are not list indices.
+    stringi = _diag_section(data, "pv").get("stringi")
+    if not isinstance(stringi, list):
+        return None
+    return next(
+        (
+            s
+            for s in stringi
+            if isinstance(s, dict) and not isinstance(s.get("nr"), bool) and s.get("nr") == nr
+        ),
+        None,
+    )
+
+
+def _pv_field(data: Data, nr: int, field: str) -> float | int | None:
+    st = _pv_string(data, nr)
+    return st.get(field) if st is not None else None
+
+
+def _pv_sensors(nr: int) -> tuple[ProfitEmsSensorDescription, ...]:
+    return (
+        ProfitEmsSensorDescription(
+            key=f"pv{nr}_voltage",
+            translation_key=f"pv{nr}_voltage",
+            entity_category=EntityCategory.DIAGNOSTIC,
+            device_class=SensorDeviceClass.VOLTAGE,
+            state_class=SensorStateClass.MEASUREMENT,
+            native_unit_of_measurement=UnitOfElectricPotential.VOLT,
+            suggested_display_precision=1,
+            value_fn=lambda data, n=nr: _pv_field(data, n, "napiecieV"),
+        ),
+        ProfitEmsSensorDescription(
+            key=f"pv{nr}_current",
+            translation_key=f"pv{nr}_current",
+            entity_category=EntityCategory.DIAGNOSTIC,
+            device_class=SensorDeviceClass.CURRENT,
+            state_class=SensorStateClass.MEASUREMENT,
+            native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
+            suggested_display_precision=1,
+            value_fn=lambda data, n=nr: _pv_field(data, n, "pradA"),
+        ),
+        ProfitEmsSensorDescription(
+            key=f"pv{nr}_power",
+            translation_key=f"pv{nr}_power",
+            entity_category=EntityCategory.DIAGNOSTIC,
+            device_class=SensorDeviceClass.POWER,
+            state_class=SensorStateClass.MEASUREMENT,
+            native_unit_of_measurement=UnitOfPower.WATT,
+            suggested_display_precision=0,
+            value_fn=lambda data, n=nr: _pv_field(data, n, "mocW"),
+        ),
     )
 
 
@@ -70,6 +169,21 @@ ENERGY_FIELDS = {
     "battery_discharge_today": "rozladowanieKwh",
 }
 
+DIAGNOSTIC_FIELDS = frozenset(
+    {
+        "grid_voltage_l1",
+        "grid_voltage_l2",
+        "grid_voltage_l3",
+        "grid_frequency",
+        "battery_voltage",
+        "battery_current",
+        "battery_temperature",
+        "battery_health",
+        "battery_cycles",
+        "inverter_temperature",
+    }
+)
+
 
 def _value_attributes(data: Data) -> dict[str, Any]:
     value = data.get("wartoscDzis") or {}
@@ -92,6 +206,7 @@ SENSORS = (
     ),
     _power("pv_power", "pvW"),
     _power("home_power", "domW"),
+    _power("backup_power", "wyjscieAwaryjneW", precision=0),
     _power("grid_power", "siecW"),
     _power("battery_power", "bateriaW"),
     _power("pv_surplus", "nadwyzkaPvW", "sygnaly"),
@@ -151,7 +266,106 @@ SENSORS = (
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: _timestamp(data["polaczenie"].get("ostatniOdczyt")),
     ),
+    _diag_sensor(
+        "grid_voltage_l1",
+        "siec",
+        "napiecieL1V",
+        device_class=SensorDeviceClass.VOLTAGE,
+        unit=UnitOfElectricPotential.VOLT,
+    ),
+    _diag_sensor(
+        "grid_voltage_l2",
+        "siec",
+        "napiecieL2V",
+        device_class=SensorDeviceClass.VOLTAGE,
+        unit=UnitOfElectricPotential.VOLT,
+    ),
+    _diag_sensor(
+        "grid_voltage_l3",
+        "siec",
+        "napiecieL3V",
+        device_class=SensorDeviceClass.VOLTAGE,
+        unit=UnitOfElectricPotential.VOLT,
+    ),
+    _diag_sensor(
+        "grid_frequency",
+        "siec",
+        "czestotliwoscHz",
+        device_class=SensorDeviceClass.FREQUENCY,
+        unit=UnitOfFrequency.HERTZ,
+        precision=2,
+    ),
+    _diag_sensor(
+        "battery_voltage",
+        "magazyn",
+        "napiecieV",
+        device_class=SensorDeviceClass.VOLTAGE,
+        unit=UnitOfElectricPotential.VOLT,
+    ),
+    _diag_sensor(
+        "battery_current",
+        "magazyn",
+        "pradA",
+        device_class=SensorDeviceClass.CURRENT,
+        unit=UnitOfElectricCurrent.AMPERE,
+    ),
+    _diag_sensor(
+        "battery_temperature",
+        "magazyn",
+        "temperaturaC",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        unit=UnitOfTemperature.CELSIUS,
+    ),
+    # SensorDeviceClass.BATTERY represents state of charge in Home Assistant, so SOH keeps device_class=None.
+    _diag_sensor(
+        "battery_health",
+        "magazyn",
+        "kondycjaPct",
+        unit=PERCENTAGE,
+        precision=0,
+    ),
+    _diag_sensor(
+        "battery_cycles",
+        "magazyn",
+        "cykle",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        precision=0,
+    ),
+    _diag_sensor(
+        "inverter_temperature",
+        "falownik",
+        "temperaturaC",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        unit=UnitOfTemperature.CELSIUS,
+    ),
+    *(desc for nr in (1, 2, 3, 4) for desc in _pv_sensors(nr)),
 )
+
+
+def _initial_enabled(description: ProfitEmsSensorDescription, data: Data) -> bool:
+    key = description.key
+    if key in ENERGY_FIELDS:
+        energy = data.get("energiaDzis") or {}
+        return energy.get(ENERGY_FIELDS[key]) is not None
+    if key.startswith(("pv1_", "pv2_")):
+        return True
+    if key.startswith("pv3_"):
+        return _pv_string(data, 3) is not None
+    if key.startswith("pv4_"):
+        return _pv_string(data, 4) is not None
+    if key == "backup_power":
+        teraz = data.get("teraz")
+        if not isinstance(teraz, dict) or "wyjscieAwaryjneW" not in teraz:
+            return True
+        has_reading = any(v is not None for k, v in teraz.items() if k != "wyjscieAwaryjneW")
+        if not has_reading:
+            return True
+        return teraz["wyjscieAwaryjneW"] is not None
+    if key in DIAGNOSTIC_FIELDS:
+        if data.get("diagnostyka") is None:
+            return True
+        return description.value_fn(data) is not None
+    return True
 
 
 async def async_setup_entry(
@@ -160,13 +374,13 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up sensors."""
-    # Many inverter brands do not report some daily counters. Such energy sensors are created disabled,
-    # so they do not clutter the device; the user can still enable them.
-    energy = (entry.runtime_data.data or {}).get("energiaDzis") or {}
+    # Parameters and counters not reported by a given inverter brand or BMS are created disabled,
+    # so they do not clutter the device; the user can still enable them manually.
+    data = entry.runtime_data.data or {}
     descriptions = [
-        replace(description, entity_registry_enabled_default=False)
-        if description.key in ENERGY_FIELDS and energy.get(ENERGY_FIELDS[description.key]) is None
-        else description
+        description
+        if _initial_enabled(description, data)
+        else replace(description, entity_registry_enabled_default=False)
         for description in SENSORS
     ]
     async_add_entities(ProfitEmsSensor(entry.runtime_data, description) for description in descriptions)

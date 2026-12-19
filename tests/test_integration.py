@@ -2,9 +2,11 @@
 
 import copy
 from datetime import timedelta
+import json
+from pathlib import Path
 
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
-from homeassistant.const import CONF_API_KEY
+from homeassistant.const import CONF_API_KEY, EntityCategory
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -31,12 +33,19 @@ async def _setup(hass, aioclient_mock, body=INSTALLATION):
     return entry
 
 
-def _state(hass, key, platform="sensor"):
+def _state(hass, key, platform="sensor", serial=INSTALLATION["numerBramki"]):
     entity_id = er.async_get(hass).async_get_entity_id(
-        platform, DOMAIN, f"{INSTALLATION['numerBramki']}_{key}"
+        platform, DOMAIN, f"{serial}_{key}"
     )
     assert entity_id, key
     return hass.states.get(entity_id)
+
+
+def _registry_entry(hass, key, platform="sensor", serial=INSTALLATION["numerBramki"]):
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id(platform, DOMAIN, f"{serial}_{key}")
+    assert entity_id, key
+    return registry.async_get(entity_id)
 
 
 async def test_user_flow_creates_entry_and_trims_key(hass, aioclient_mock):
@@ -126,6 +135,7 @@ async def test_offline_installation_has_unknown_values(hass, aioclient_mock):
     body = copy.deepcopy(INSTALLATION)
     body["polaczenie"] = {"stan": "offline", "ostatniOdczyt": None, "pracaWyspowa": None}
     body["teraz"] = dict.fromkeys(body["teraz"])
+    body["diagnostyka"] = None
     await _setup(hass, aioclient_mock, body)
     assert _state(hass, "battery_level").state == "unknown"
     assert _state(hass, "last_reading").state == "unknown"
@@ -146,8 +156,9 @@ async def test_counters_the_brand_does_not_report_are_disabled(hass, aioclient_m
 
 async def test_older_api_without_new_fields_keeps_working(hass, aioclient_mock):
     body = copy.deepcopy(INSTALLATION)
-    for key in ("energiaDzis", "wartoscDzis", "planDoby", "planJutro"):
+    for key in ("diagnostyka", "energiaDzis", "wartoscDzis", "planDoby", "planJutro"):
         del body[key]
+    del body["teraz"]["wyjscieAwaryjneW"]
     for key in ("godzinyDzis", "godzinyJutro"):
         del body["ceny"][key]
     await _setup(hass, aioclient_mock, body)
@@ -229,3 +240,345 @@ async def test_key_never_reaches_logs(hass, aioclient_mock, caplog):
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))
     await hass.async_block_till_done()
     assert entry.data[CONF_API_KEY] not in caplog.text
+
+
+DIAGNOSTIC_SENSOR_KEYS = (
+    "grid_voltage_l1",
+    "grid_voltage_l2",
+    "grid_voltage_l3",
+    "grid_frequency",
+    "battery_voltage",
+    "battery_current",
+    "battery_temperature",
+    "battery_health",
+    "battery_cycles",
+    "inverter_temperature",
+    "pv1_voltage",
+    "pv1_current",
+    "pv1_power",
+    "pv2_voltage",
+    "pv2_current",
+    "pv2_power",
+    "pv3_voltage",
+    "pv3_current",
+    "pv3_power",
+    "pv4_voltage",
+    "pv4_current",
+    "pv4_power",
+)
+
+
+async def test_full_diagnostics_and_backup_power(hass, aioclient_mock):
+    body = copy.deepcopy(INSTALLATION)
+    body["teraz"]["wyjscieAwaryjneW"] = 410
+    body["diagnostyka"]["pv"]["stringi"] = [
+        {"nr": 1, "napiecieV": 392.4, "pradA": 4.8, "mocW": 1884},
+        {"nr": 2, "napiecieV": 381.0, "pradA": 3.2, "mocW": 1219},
+        {"nr": 3, "napiecieV": 370.5, "pradA": 2.1, "mocW": 778},
+        {"nr": 4, "napiecieV": 365.2, "pradA": 1.9, "mocW": 694},
+    ]
+    await _setup(hass, aioclient_mock, body)
+
+    expected_sensors = {
+        "backup_power": (410, "W", "power", "measurement", None, 0),
+        "grid_voltage_l1": (233.4, "V", "voltage", "measurement", EntityCategory.DIAGNOSTIC, 1),
+        "grid_voltage_l2": (234.1, "V", "voltage", "measurement", EntityCategory.DIAGNOSTIC, 1),
+        "grid_voltage_l3": (232.8, "V", "voltage", "measurement", EntityCategory.DIAGNOSTIC, 1),
+        "grid_frequency": (50.01, "Hz", "frequency", "measurement", EntityCategory.DIAGNOSTIC, 2),
+        "battery_voltage": (53.2, "V", "voltage", "measurement", EntityCategory.DIAGNOSTIC, 1),
+        "battery_current": (10.0, "A", "current", "measurement", EntityCategory.DIAGNOSTIC, 1),
+        "battery_temperature": (23.5, "°C", "temperature", "measurement", EntityCategory.DIAGNOSTIC, 1),
+        "battery_health": (98, "%", None, "measurement", EntityCategory.DIAGNOSTIC, 0),
+        "battery_cycles": (312, None, None, "total_increasing", EntityCategory.DIAGNOSTIC, 0),
+        "inverter_temperature": (41.0, "°C", "temperature", "measurement", EntityCategory.DIAGNOSTIC, 1),
+        "pv1_voltage": (392.4, "V", "voltage", "measurement", EntityCategory.DIAGNOSTIC, 1),
+        "pv1_current": (4.8, "A", "current", "measurement", EntityCategory.DIAGNOSTIC, 1),
+        "pv1_power": (1884, "W", "power", "measurement", EntityCategory.DIAGNOSTIC, 0),
+        "pv2_voltage": (381.0, "V", "voltage", "measurement", EntityCategory.DIAGNOSTIC, 1),
+        "pv2_current": (3.2, "A", "current", "measurement", EntityCategory.DIAGNOSTIC, 1),
+        "pv2_power": (1219, "W", "power", "measurement", EntityCategory.DIAGNOSTIC, 0),
+        "pv3_voltage": (370.5, "V", "voltage", "measurement", EntityCategory.DIAGNOSTIC, 1),
+        "pv3_current": (2.1, "A", "current", "measurement", EntityCategory.DIAGNOSTIC, 1),
+        "pv3_power": (778, "W", "power", "measurement", EntityCategory.DIAGNOSTIC, 0),
+        "pv4_voltage": (365.2, "V", "voltage", "measurement", EntityCategory.DIAGNOSTIC, 1),
+        "pv4_current": (1.9, "A", "current", "measurement", EntityCategory.DIAGNOSTIC, 1),
+        "pv4_power": (694, "W", "power", "measurement", EntityCategory.DIAGNOSTIC, 0),
+    }
+
+    serial = body["numerBramki"]
+    for key, (val, unit, device_class, state_class, category, precision) in expected_sensors.items():
+        reg = _registry_entry(hass, key)
+        assert reg.unique_id == f"{serial}_{key}"
+        assert reg.disabled_by is None
+        assert reg.entity_category is category
+        assert reg.options["sensor"]["suggested_display_precision"] == precision
+        state = _state(hass, key)
+        assert float(state.state) == val
+        assert state.attributes.get("unit_of_measurement") == unit
+        assert state.attributes.get("device_class") == device_class
+        assert state.attributes.get("state_class") == state_class
+
+    phase_reg = _registry_entry(hass, "grid_phase_loss", "binary_sensor")
+    assert phase_reg.unique_id == f"{serial}_grid_phase_loss"
+    assert phase_reg.disabled_by is None
+    assert phase_reg.entity_category is EntityCategory.DIAGNOSTIC
+    phase_state = _state(hass, "grid_phase_loss", "binary_sensor")
+    assert phase_state.state == "off"
+    assert phase_state.attributes.get("device_class") == "problem"
+
+
+async def test_grid_phase_loss_states_and_default_disabled(hass, aioclient_mock):
+    body = copy.deepcopy(INSTALLATION)
+    body["diagnostyka"]["siec"]["brakFazy"] = True
+    entry = await _setup(hass, aioclient_mock, body)
+    assert _state(hass, "grid_phase_loss", "binary_sensor").state == "on"
+
+    for brak_fazy, expected in ((False, "off"), (None, "unknown")):
+        updated = copy.deepcopy(INSTALLATION)
+        updated["diagnostyka"]["siec"]["brakFazy"] = brak_fazy
+        aioclient_mock.clear_requests()
+        aioclient_mock.get(API_URL, json=updated)
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))
+        await hass.async_block_till_done()
+        assert _state(hass, "grid_phase_loss", "binary_sensor").state == expected
+
+    delayed = copy.deepcopy(INSTALLATION)
+    delayed["polaczenie"]["stan"] = "opozniona"
+    delayed["diagnostyka"] = None
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(API_URL, json=delayed)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=122))
+    await hass.async_block_till_done()
+    assert _state(hass, "grid_phase_loss", "binary_sensor").state == "unknown"
+
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+    unsupported = copy.deepcopy(INSTALLATION)
+    unsupported["numerBramki"] = "PE-26-NO-PHASE-LOSS"
+    unsupported["diagnostyka"]["siec"]["brakFazy"] = None
+    aioclient_mock.clear_requests()
+    await _setup(hass, aioclient_mock, unsupported)
+    assert (
+        _registry_entry(hass, "grid_phase_loss", "binary_sensor", "PE-26-NO-PHASE-LOSS").disabled_by
+        is er.RegistryEntryDisabler.INTEGRATION
+    )
+
+
+async def test_pv_strings_matched_by_number_not_index(hass, aioclient_mock):
+    body = copy.deepcopy(INSTALLATION)
+    body["diagnostyka"]["pv"]["stringi"] = [
+        {"nr": 2, "napiecieV": 390.0, "pradA": 4.0, "mocW": 1560}
+    ]
+    await _setup(hass, aioclient_mock, body)
+
+    for suffix in ("voltage", "current", "power"):
+        assert _registry_entry(hass, f"pv1_{suffix}").disabled_by is None
+        assert _state(hass, f"pv1_{suffix}").state == "unknown"
+
+    assert float(_state(hass, "pv2_voltage").state) == 390.0
+    assert float(_state(hass, "pv2_current").state) == 4.0
+    assert float(_state(hass, "pv2_power").state) == 1560
+
+
+async def test_night_setup_enables_pv1_pv2_and_disables_pv3_pv4(hass, aioclient_mock):
+    body = copy.deepcopy(INSTALLATION)
+    body["diagnostyka"]["pv"]["stringi"] = []
+    await _setup(hass, aioclient_mock, body)
+
+    for nr in (1, 2):
+        for suffix in ("voltage", "current", "power"):
+            assert _registry_entry(hass, f"pv{nr}_{suffix}").disabled_by is None
+            assert _state(hass, f"pv{nr}_{suffix}").state == "unknown"
+
+    for nr in (3, 4):
+        for suffix in ("voltage", "current", "power"):
+            assert (
+                _registry_entry(hass, f"pv{nr}_{suffix}").disabled_by
+                is er.RegistryEntryDisabler.INTEGRATION
+            )
+
+
+async def test_day_setup_with_three_strings_enables_pv1_to_pv3_only(hass, aioclient_mock):
+    body = copy.deepcopy(INSTALLATION)
+    body["diagnostyka"]["pv"]["stringi"] = [
+        {"nr": 1, "napiecieV": 395.0, "pradA": 3.0, "mocW": 1185},
+        {"nr": 2, "napiecieV": 388.0, "pradA": 2.5, "mocW": 970},
+        {"nr": 3, "napiecieV": 372.0, "pradA": 2.0, "mocW": 744},
+    ]
+    await _setup(hass, aioclient_mock, body)
+
+    for nr in (1, 2, 3):
+        for suffix in ("voltage", "current", "power"):
+            assert _registry_entry(hass, f"pv{nr}_{suffix}").disabled_by is None
+    assert float(_state(hass, "pv3_voltage").state) == 372.0
+    assert float(_state(hass, "pv3_current").state) == 2.0
+    assert float(_state(hass, "pv3_power").state) == 744
+
+    for suffix in ("voltage", "current", "power"):
+        assert (
+            _registry_entry(hass, f"pv4_{suffix}").disabled_by
+            is er.RegistryEntryDisabler.INTEGRATION
+        )
+
+
+async def test_partial_diagnostics_and_missing_backup_power_disable_null_entities(
+    hass, aioclient_mock
+):
+    body = copy.deepcopy(INSTALLATION)
+    body["teraz"]["wyjscieAwaryjneW"] = None
+    body["diagnostyka"]["magazyn"]["kondycjaPct"] = None
+    body["diagnostyka"]["magazyn"]["cykle"] = None
+    await _setup(hass, aioclient_mock, body)
+
+    for disabled_key in ("backup_power", "battery_health", "battery_cycles"):
+        assert (
+            _registry_entry(hass, disabled_key).disabled_by
+            is er.RegistryEntryDisabler.INTEGRATION
+        )
+
+    for enabled_key in (
+        "grid_voltage_l1",
+        "grid_voltage_l2",
+        "grid_voltage_l3",
+        "grid_frequency",
+        "battery_voltage",
+        "battery_current",
+        "battery_temperature",
+        "inverter_temperature",
+    ):
+        assert _registry_entry(hass, enabled_key).disabled_by is None
+        assert _state(hass, enabled_key).state != "unknown"
+    assert _registry_entry(hass, "grid_phase_loss", "binary_sensor").disabled_by is None
+    assert _state(hass, "grid_phase_loss", "binary_sensor").state == "off"
+
+
+async def test_delayed_and_offline_initial_setup_keep_diagnostic_entities_enabled(
+    hass, aioclient_mock
+):
+    always_enabled_when_no_diag = [
+        k for k in DIAGNOSTIC_SENSOR_KEYS if not k.startswith(("pv3_", "pv4_"))
+    ]
+
+    delayed = copy.deepcopy(INSTALLATION)
+    delayed["numerBramki"] = "PE-26-DELAYED"
+    delayed["polaczenie"]["stan"] = "opozniona"
+    delayed["diagnostyka"] = None
+    delayed["teraz"]["wyjscieAwaryjneW"] = 260
+    entry = await _setup(hass, aioclient_mock, delayed)
+
+    for key in always_enabled_when_no_diag:
+        assert _registry_entry(hass, key, serial="PE-26-DELAYED").disabled_by is None
+        assert _state(hass, key, serial="PE-26-DELAYED").state == "unknown"
+    assert (
+        _registry_entry(hass, "grid_phase_loss", "binary_sensor", "PE-26-DELAYED").disabled_by
+        is None
+    )
+    assert _state(hass, "grid_phase_loss", "binary_sensor", "PE-26-DELAYED").state == "unknown"
+    assert _registry_entry(hass, "backup_power", serial="PE-26-DELAYED").disabled_by is None
+    assert float(_state(hass, "backup_power", serial="PE-26-DELAYED").state) == 260
+    for nr in (3, 4):
+        for suffix in ("voltage", "current", "power"):
+            assert (
+                _registry_entry(hass, f"pv{nr}_{suffix}", serial="PE-26-DELAYED").disabled_by
+                is er.RegistryEntryDisabler.INTEGRATION
+            )
+
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+    offline = copy.deepcopy(INSTALLATION)
+    offline["numerBramki"] = "PE-26-OFFLINE"
+    offline["polaczenie"] = {"stan": "offline", "ostatniOdczyt": None, "pracaWyspowa": None}
+    offline["teraz"] = dict.fromkeys(offline["teraz"])
+    offline["diagnostyka"] = None
+    aioclient_mock.clear_requests()
+    await _setup(hass, aioclient_mock, offline)
+
+    for key in (*always_enabled_when_no_diag, "backup_power"):
+        assert _registry_entry(hass, key, serial="PE-26-OFFLINE").disabled_by is None
+        assert _state(hass, key, serial="PE-26-OFFLINE").state == "unknown"
+    assert (
+        _registry_entry(hass, "grid_phase_loss", "binary_sensor", "PE-26-OFFLINE").disabled_by
+        is None
+    )
+    assert _state(hass, "grid_phase_loss", "binary_sensor", "PE-26-OFFLINE").state == "unknown"
+
+
+async def test_online_to_delayed_transition_sets_diagnostics_unknown_keeps_backup_power(
+    hass, aioclient_mock
+):
+    await _setup(hass, aioclient_mock)
+    assert float(_state(hass, "backup_power").state) == 180
+    assert float(_state(hass, "grid_voltage_l1").state) == 233.4
+    assert float(_state(hass, "pv1_power").state) == 392
+    assert _state(hass, "grid_phase_loss", "binary_sensor").state == "off"
+
+    delayed = copy.deepcopy(INSTALLATION)
+    delayed["polaczenie"]["stan"] = "opozniona"
+    delayed["diagnostyka"] = None
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(API_URL, json=delayed)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))
+    await hass.async_block_till_done()
+
+    for key in [k for k in DIAGNOSTIC_SENSOR_KEYS if not k.startswith(("pv3_", "pv4_"))]:
+        assert _state(hass, key).state == "unknown"
+    assert _state(hass, "grid_phase_loss", "binary_sensor").state == "unknown"
+    assert float(_state(hass, "backup_power").state) == 180
+
+
+async def test_older_server_without_diagnostyka_and_backup_power(hass, aioclient_mock):
+    body = copy.deepcopy(INSTALLATION)
+    del body["diagnostyka"]
+    del body["teraz"]["wyjscieAwaryjneW"]
+    entry = await _setup(hass, aioclient_mock, body)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert float(_state(hass, "battery_level").state) == 74
+    assert float(_state(hass, "pv_power").state) == 582
+
+    for key in (
+        "backup_power",
+        *(k for k in DIAGNOSTIC_SENSOR_KEYS if not k.startswith(("pv3_", "pv4_"))),
+    ):
+        assert _registry_entry(hass, key).disabled_by is None
+        assert _state(hass, key).state == "unknown"
+
+    assert _registry_entry(hass, "grid_phase_loss", "binary_sensor").disabled_by is None
+    assert _state(hass, "grid_phase_loss", "binary_sensor").state == "unknown"
+
+    for nr in (3, 4):
+        for suffix in ("voltage", "current", "power"):
+            assert (
+                _registry_entry(hass, f"pv{nr}_{suffix}").disabled_by
+                is er.RegistryEntryDisabler.INTEGRATION
+            )
+
+
+def test_translations_and_manifest_version():
+    comp_dir = Path(__file__).resolve().parents[1] / "custom_components" / "profitems"
+    manifest = json.loads((comp_dir / "manifest.json").read_text(encoding="utf-8"))
+    strings = json.loads((comp_dir / "strings.json").read_text(encoding="utf-8"))
+    en = json.loads((comp_dir / "translations" / "en.json").read_text(encoding="utf-8"))
+    pl = json.loads((comp_dir / "translations" / "pl.json").read_text(encoding="utf-8"))
+
+    assert manifest["version"] == "0.3.0"
+    assert strings == en
+
+    new_sensor_keys = {"backup_power", *DIAGNOSTIC_SENSOR_KEYS}
+    assert len(new_sensor_keys) == 23
+
+    for data in (strings, en, pl):
+        text = json.dumps(data, ensure_ascii=False)
+        assert "\u2014" not in text
+        sensor_trans = data["entity"]["sensor"]
+        binary_trans = data["entity"]["binary_sensor"]
+        for key in new_sensor_keys:
+            assert key in sensor_trans
+            assert sensor_trans[key].get("name")
+        assert "grid_phase_loss" in binary_trans
+        assert binary_trans["grid_phase_loss"].get("name")
+
+    assert set(pl["entity"]["sensor"]) == set(en["entity"]["sensor"])
+    assert set(pl["entity"]["binary_sensor"]) == set(en["entity"]["binary_sensor"])

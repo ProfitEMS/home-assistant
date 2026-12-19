@@ -25,6 +25,7 @@ Klucz przestaje działać po wyłączeniu w aplikacji, po zmianie lub resecie ha
 | Poziom baterii | Naładowanie magazynu energii, % |
 | Produkcja z paneli | Moc, W |
 | Zużycie domu | Moc, W |
+| Moc wyjścia awaryjnego | Moc obwodów na wyjściu awaryjnym falownika, W; zawiera się już w zużyciu domu, więc nie wolno ich sumować w panelu Energia |
 | Moc sieci | Wartość dodatnia oznacza pobór z sieci, ujemna oddawanie do sieci, W |
 | Moc magazynu | Wartość ujemna oznacza ładowanie, dodatnia rozładowanie, W |
 | Nadwyżka z paneli | O ile produkcja przewyższa zużycie domu, W |
@@ -50,6 +51,43 @@ Które liczniki energii podaje falownik:
 Liczniki, których falownik nie podaje, są dodawane jako wyłączone; można je włączyć w ustawieniach urządzenia. Falownik zeruje liczniki według własnego zegara, więc moment zerowania może różnić się od północy. „Wartość energii dziś” system przelicza co godzinę. Aby dodać je do panelu Energia, wybierz **Ustawienia → Pulpity → Energia** i wskaż odpowiednie czujniki.
 
 Dane o pracy instalacji są aktualizowane co 5 minut. Podczas okresu nauki system tylko obserwuje instalację: tryb to „Obserwacja”, a plan jest pusty.
+
+## Czujniki diagnostyczne
+
+Szczegółowe pomiary z falownika i magazynu energii są podawane przy świeżym odczycie (do 15 minut, gdy stan połączenia to „Połączono”). Przy starszym odczycie przyjmują stan nieznany.
+
+| Czujnik | Znaczenie |
+|---|---|
+| Napięcie sieci L1, Napięcie sieci L2, Napięcie sieci L3 | Napięcia faz sieci, V |
+| Częstotliwość sieci | Częstotliwość sieci, Hz |
+| Brak fazy sieci | Wykryty zanik jednej lub dwóch faz w obsługiwanych falownikach trójfazowych |
+| Napięcie magazynu | Napięcie magazynu energii, V |
+| Prąd magazynu | Natężenie prądu magazynu energii bez znaku, A; kierunek przepływu pokazuje znak czujnika „Moc magazynu” |
+| Temperatura magazynu | Temperatura magazynu energii, °C |
+| Kondycja magazynu | Kondycja magazynu energii, % |
+| Liczba cykli magazynu | Liczba pełnych cykli pracy magazynu energii |
+| Temperatura falownika | Temperatura wewnętrzna falownika, °C |
+| Łańcuch PV 1..4 - napięcie, prąd, moc | Parametry pojedynczych wejść paneli (V, A, W); widoczne powyżej 1 V, po zmroku przyjmują stan nieznany |
+
+Które parametry diagnostyczne i wyjście awaryjne podaje falownik:
+
+| Marka i rodzina | Sieć | Magazyn energii | Falownik i wyjście awaryjne | Łańcuchy paneli |
+|---|---|---|---|---|
+| Deye trójfazowe (48 V), Sunsynk trójfazowe (48 V) | napięcia L1-L3, częstotliwość, wykrywanie braku fazy | napięcie, prąd, temperatura | temperatura, moc wyjścia awaryjnego | wejścia 1-2 |
+| EcoBSS trójfazowe | napięcia L1-L3, częstotliwość | napięcie, temperatura | temperatura | wejścia 1-2 |
+| Deye jednofazowe, Sunsynk jednofazowe | częstotliwość | prąd, temperatura | temperatura | wejścia 1-2 |
+| Deye wysokonapięciowe | częstotliwość | brak | brak | brak |
+| Hoymiles HIT-G3 | napięcia L1-L3, częstotliwość | napięcie, prąd, kondycja | temperatura, moc wyjścia awaryjnego | wejścia 1-4 |
+| Sofar (HYD G3, ME 3PH) | częstotliwość | napięcie, temperatura, kondycja, cykle | temperatura | brak |
+| Felicity T-REX (port RJ45) | napięcie L1, częstotliwość | napięcie, temperatura | brak | wejścia 1-2 |
+| Felicity IVGM48 i starsze T-REX (listwa COM) | napięcie L1, częstotliwość | napięcie, prąd, temperatura | temperatura | brak |
+| MUST | napięcia L1-L3, częstotliwość | temperatura | brak | brak |
+| SolaX | częstotliwość | temperatura | temperatura | brak |
+| Solplanet | częstotliwość | temperatura | brak | brak |
+| FoxESS H3 Smart | brak | temperatura | brak | brak |
+| FoxESS H3 Standard | brak | brak | temperatura | brak |
+
+Dostępność parametrów magazynu zależy także od modułu BMS baterii i sposobu jej połączenia z falownikiem. Parametry, których dany falownik lub BMS nie przekazuje, oraz wejścia „Łańcuch PV 3” i „Łańcuch PV 4” bez wykrytego napięcia podczas dodawania integracji są tworzone jako wyłączone; w razie potrzeby (np. po dodaniu integracji w nocy na falowniku z 3 lub 4 łańcuchami) można je włączyć w ustawieniach urządzenia. Czujniki „Łańcuch PV 1” i „Łańcuch PV 2” są zawsze włączone; jeśli falownik nie przekazuje danych łańcuchów, pozostają w stanie „nieznany”. Wartość „Moc wyjścia awaryjnego” wchodzi już w skład czujnika „Zużycie domu”, dlatego nie należy ich sumować.
 
 ## Przykład: grzałka przy pełnym magazynie
 

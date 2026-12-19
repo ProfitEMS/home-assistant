@@ -27,6 +27,7 @@
     "sensor": {
       "pv_power": { "name": "Produkcja z paneli" },
       "home_power": { "name": "Zużycie domu" },
+      "backup_power": { "name": "Moc wyjścia awaryjnego" },
       "grid_power": { "name": "Moc sieci" },
       "battery_power": { "name": "Moc magazynu" },
       "pv_surplus": { "name": "Nadwyżka z paneli" },
@@ -61,14 +62,37 @@
       "grid_export_today": { "name": "Oddawanie do sieci dziś" },
       "battery_charge_today": { "name": "Ładowanie magazynu dziś" },
       "battery_discharge_today": { "name": "Rozładowanie magazynu dziś" },
-      "value_today": { "name": "Wartość energii dziś" }
+      "value_today": { "name": "Wartość energii dziś" },
+      "grid_voltage_l1": { "name": "Napięcie sieci L1" },
+      "grid_voltage_l2": { "name": "Napięcie sieci L2" },
+      "grid_voltage_l3": { "name": "Napięcie sieci L3" },
+      "grid_frequency": { "name": "Częstotliwość sieci" },
+      "battery_voltage": { "name": "Napięcie magazynu" },
+      "battery_current": { "name": "Prąd magazynu" },
+      "battery_temperature": { "name": "Temperatura magazynu" },
+      "battery_health": { "name": "Kondycja magazynu" },
+      "battery_cycles": { "name": "Liczba cykli magazynu" },
+      "inverter_temperature": { "name": "Temperatura falownika" },
+      "pv1_voltage": { "name": "Łańcuch PV 1 - napięcie" },
+      "pv1_current": { "name": "Łańcuch PV 1 - prąd" },
+      "pv1_power": { "name": "Łańcuch PV 1 - moc" },
+      "pv2_voltage": { "name": "Łańcuch PV 2 - napięcie" },
+      "pv2_current": { "name": "Łańcuch PV 2 - prąd" },
+      "pv2_power": { "name": "Łańcuch PV 2 - moc" },
+      "pv3_voltage": { "name": "Łańcuch PV 3 - napięcie" },
+      "pv3_current": { "name": "Łańcuch PV 3 - prąd" },
+      "pv3_power": { "name": "Łańcuch PV 3 - moc" },
+      "pv4_voltage": { "name": "Łańcuch PV 4 - napięcie" },
+      "pv4_current": { "name": "Łańcuch PV 4 - prąd" },
+      "pv4_power": { "name": "Łańcuch PV 4 - moc" }
     },
     "binary_sensor": {
       "pv_surplus_active": { "name": "Dostępna nadwyżka z paneli" },
       "battery_full": { "name": "Magazyn pełny" },
       "cheapest_hour_now": { "name": "Trwa najtańsza godzina" },
       "control_active": { "name": "Sterowanie aktywne" },
-      "island_mode": { "name": "Praca wyspowa" }
+      "island_mode": { "name": "Praca wyspowa" },
+      "grid_phase_loss": { "name": "Brak fazy sieci" }
     }
   }
 }
