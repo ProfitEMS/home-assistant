@@ -26,7 +26,11 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .coordinator import ProfitEmsConfigEntry
-from .entity import ProfitEmsEntity
+from .entity import (
+    ProfitEmsEntity,
+    enable_supported_entities,
+    supported_diagnostic_fields,
+)
 
 type Data = dict[str, Any]
 
@@ -169,20 +173,29 @@ ENERGY_FIELDS = {
     "battery_discharge_today": "rozladowanieKwh",
 }
 
-DIAGNOSTIC_FIELDS = frozenset(
-    {
-        "grid_voltage_l1",
-        "grid_voltage_l2",
-        "grid_voltage_l3",
-        "grid_frequency",
-        "battery_voltage",
-        "battery_current",
-        "battery_temperature",
-        "battery_health",
-        "battery_cycles",
-        "inverter_temperature",
-    }
-)
+DIAGNOSTIC_FIELDS: dict[str, tuple[str, str]] = {
+    "grid_voltage_l1": ("siec", "napiecieL1V"),
+    "grid_voltage_l2": ("siec", "napiecieL2V"),
+    "grid_voltage_l3": ("siec", "napiecieL3V"),
+    "grid_frequency": ("siec", "czestotliwoscHz"),
+    "external_ct_power": ("siec", "mocPrzekladnikowZewnetrznychW"),
+    "battery_voltage": ("magazyn", "napiecieV"),
+    "battery_current": ("magazyn", "pradA"),
+    "battery_temperature": ("magazyn", "temperaturaC"),
+    "battery_health": ("magazyn", "kondycjaPct"),
+    "battery_cycles": ("magazyn", "cykle"),
+    "inverter_temperature": ("falownik", "temperaturaC"),
+    "inverter_output_power": ("falownik", "mocWyjsciowaW"),
+    "gen_power": ("falownik", "mocPortuGenW"),
+}
+
+SENSOR_SUPPORTED_FIELDS: dict[str, str] = {
+    "backup_power": "teraz.wyjscieAwaryjneW",
+    **{
+        key: f"{section}.{field}"
+        for key, (section, field) in DIAGNOSTIC_FIELDS.items()
+    },
+}
 
 
 def _value_attributes(data: Data) -> dict[str, Any]:
@@ -296,6 +309,14 @@ SENSORS = (
         precision=2,
     ),
     _diag_sensor(
+        "external_ct_power",
+        "siec",
+        "mocPrzekladnikowZewnetrznychW",
+        device_class=SensorDeviceClass.POWER,
+        unit=UnitOfPower.WATT,
+        precision=0,
+    ),
+    _diag_sensor(
         "battery_voltage",
         "magazyn",
         "napiecieV",
@@ -338,11 +359,31 @@ SENSORS = (
         device_class=SensorDeviceClass.TEMPERATURE,
         unit=UnitOfTemperature.CELSIUS,
     ),
+    _diag_sensor(
+        "inverter_output_power",
+        "falownik",
+        "mocWyjsciowaW",
+        device_class=SensorDeviceClass.POWER,
+        unit=UnitOfPower.WATT,
+        precision=0,
+    ),
+    _diag_sensor(
+        "gen_power",
+        "falownik",
+        "mocPortuGenW",
+        device_class=SensorDeviceClass.POWER,
+        unit=UnitOfPower.WATT,
+        precision=0,
+    ),
     *(desc for nr in (1, 2, 3, 4) for desc in _pv_sensors(nr)),
 )
 
 
-def _initial_enabled(description: ProfitEmsSensorDescription, data: Data) -> bool:
+def _initial_enabled(
+    description: ProfitEmsSensorDescription,
+    data: Data,
+    supported: set[str] | None,
+) -> bool:
     key = description.key
     if key in ENERGY_FIELDS:
         energy = data.get("energiaDzis") or {}
@@ -353,18 +394,24 @@ def _initial_enabled(description: ProfitEmsSensorDescription, data: Data) -> boo
         return _pv_string(data, 3) is not None
     if key.startswith("pv4_"):
         return _pv_string(data, 4) is not None
+    if key in SENSOR_SUPPORTED_FIELDS and supported is not None:
+        return SENSOR_SUPPORTED_FIELDS[key] in supported
     if key == "backup_power":
         teraz = data.get("teraz")
         if not isinstance(teraz, dict) or "wyjscieAwaryjneW" not in teraz:
             return True
-        has_reading = any(v is not None for k, v in teraz.items() if k != "wyjscieAwaryjneW")
-        if not has_reading:
+        has_ac_reading = any(teraz.get(k) is not None for k in ("pvW", "domW", "siecW"))
+        if not has_ac_reading:
             return True
         return teraz["wyjscieAwaryjneW"] is not None
     if key in DIAGNOSTIC_FIELDS:
         if data.get("diagnostyka") is None:
             return True
-        return description.value_fn(data) is not None
+        section, field = DIAGNOSTIC_FIELDS[key]
+        section_data = _diag_section(data, section)
+        if field not in section_data:
+            return True
+        return section_data[field] is not None
     return True
 
 
@@ -377,9 +424,13 @@ async def async_setup_entry(
     # Parameters and counters not reported by a given inverter brand or BMS are created disabled,
     # so they do not clutter the device; the user can still enable them manually.
     data = entry.runtime_data.data or {}
+    supported = supported_diagnostic_fields(data)
+    enable_supported_entities(
+        hass, "sensor", data.get("numerBramki"), SENSOR_SUPPORTED_FIELDS, supported
+    )
     descriptions = [
         description
-        if _initial_enabled(description, data)
+        if _initial_enabled(description, data, supported)
         else replace(description, entity_registry_enabled_default=False)
         for description in SENSORS
     ]

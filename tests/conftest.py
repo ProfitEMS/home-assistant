@@ -12,7 +12,7 @@ def enable_custom(enable_custom_integrations):
 
 INSTALLATION = {
     "wersja": 1,
-    "numerBramki": "PE-26-TEST",
+    "numerBramki": "PE-00-TEST",
     "polaczenie": {"stan": "online", "ostatniOdczyt": "2026-11-02T12:05:54.400Z", "pracaWyspowa": False},
     "teraz": {"socPct": 74, "pvW": 582, "domW": 333, "siecW": -11, "bateriaW": -126, "wyjscieAwaryjneW": 180},
     "diagnostyka": {
@@ -22,6 +22,7 @@ INSTALLATION = {
             "napiecieL3V": 232.8,
             "czestotliwoscHz": 50.01,
             "brakFazy": False,
+            "mocPrzekladnikowZewnetrznychW": -11,
         },
         "magazyn": {
             "napiecieV": 53.2,
@@ -30,7 +31,11 @@ INSTALLATION = {
             "kondycjaPct": 98,
             "cykle": 312,
         },
-        "falownik": {"temperaturaC": 41.0},
+        "falownik": {
+            "temperaturaC": 41.0,
+            "mocWyjsciowaW": 344,
+            "mocPortuGenW": 0,
+        },
         "pv": {
             "stringi": [
                 {"nr": 1, "napiecieV": 392.4, "pradA": 1.0, "mocW": 392},
@@ -38,6 +43,23 @@ INSTALLATION = {
             ]
         },
     },
+    "obslugiwanaDiagnostyka": [
+        "teraz.wyjscieAwaryjneW",
+        "siec.napiecieL1V",
+        "siec.napiecieL2V",
+        "siec.napiecieL3V",
+        "siec.czestotliwoscHz",
+        "siec.brakFazy",
+        "siec.mocPrzekladnikowZewnetrznychW",
+        "magazyn.napiecieV",
+        "magazyn.pradA",
+        "magazyn.temperaturaC",
+        "magazyn.kondycjaPct",
+        "magazyn.cykle",
+        "falownik.temperaturaC",
+        "falownik.mocWyjsciowaW",
+        "falownik.mocPortuGenW",
+    ],
     "system": {"sterowanieAktywne": True, "tryb": "samokonsumpcja", "trybOd": "2026-11-02T03:00:51.050Z"},
     "energiaDzis": {"pvKwh": 14.2, "domKwh": 6.8, "poborKwh": 0.9, "oddawanieKwh": 7.6, "ladowanieKwh": 5.1, "rozladowanieKwh": 2.4},
     "wartoscDzis": {"razemZl": 6.42, "zPaneliZl": 4.1, "zSystemuZl": 2.32, "sprzedazZl": 1.85, "pokrycieDanychPct": 97, "przeliczono": "2026-11-02T12:20:04.000Z"},

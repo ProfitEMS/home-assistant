@@ -14,9 +14,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import ProfitEmsConfigEntry
-from .entity import ProfitEmsEntity
+from .entity import (
+    ProfitEmsEntity,
+    enable_supported_entities,
+    supported_diagnostic_fields,
+)
 
 type Data = dict[str, Any]
+
+BINARY_SUPPORTED_FIELDS: dict[str, str] = {
+    "grid_phase_loss": "siec.brakFazy",
+}
 
 
 def _grid_phase_loss(data: Data) -> bool | None:
@@ -69,11 +77,20 @@ BINARY_SENSORS = (
 )
 
 
-def _initial_enabled(description: ProfitEmsBinaryDescription, data: Data) -> bool:
-    if description.key == "grid_phase_loss":
+def _initial_enabled(
+    description: ProfitEmsBinaryDescription,
+    data: Data,
+    supported: set[str] | None,
+) -> bool:
+    if description.key in BINARY_SUPPORTED_FIELDS:
+        if supported is not None:
+            return BINARY_SUPPORTED_FIELDS[description.key] in supported
         if data.get("diagnostyka") is None:
             return True
-        return description.value_fn(data) is not None
+        siec = (data.get("diagnostyka") or {}).get("siec")
+        if not isinstance(siec, dict) or "brakFazy" not in siec:
+            return True
+        return siec["brakFazy"] is not None
     return True
 
 
@@ -84,9 +101,17 @@ async def async_setup_entry(
 ) -> None:
     """Set up binary sensors."""
     data = entry.runtime_data.data or {}
+    supported = supported_diagnostic_fields(data)
+    enable_supported_entities(
+        hass,
+        "binary_sensor",
+        data.get("numerBramki"),
+        BINARY_SUPPORTED_FIELDS,
+        supported,
+    )
     descriptions = [
         description
-        if _initial_enabled(description, data)
+        if _initial_enabled(description, data, supported)
         else replace(description, entity_registry_enabled_default=False)
         for description in BINARY_SENSORS
     ]
